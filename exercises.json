@@ -291,7 +291,7 @@
   },
   {
     "id": 30,
-    "day": "Wednesday",
+    "day": "Thursday",
     "focus": "Neck",
     "name": "Resistance Band Neck Extension",
     "sets": "",
@@ -301,7 +301,7 @@
   },
   {
     "id": 31,
-    "day": "Wednesday",
+    "day": "Thursday",
     "focus": "Neck",
     "name": "Resistance Band Neck Rotation",
     "sets": "",
@@ -311,7 +311,7 @@
   },
   {
     "id": 32,
-    "day": "Wednesday",
+    "day": "Thursday",
     "focus": "Neck",
     "name": "Supine Weighted Neck Flexion",
     "sets": "",
@@ -321,7 +321,7 @@
   },
   {
     "id": 33,
-    "day": "Wednesday",
+    "day": "Thursday",
     "focus": "Core",
     "name": "Plank Kettlebell Drag (Plank Pull-Through)",
     "sets": "2",
@@ -331,7 +331,7 @@
   },
   {
     "id": 34,
-    "day": "Wednesday",
+    "day": "Thursday",
     "focus": "Core",
     "name": "Single-Arm Kettlebell Suitcase Carry",
     "sets": "2–3",
@@ -341,7 +341,7 @@
   },
   {
     "id": 35,
-    "day": "Wednesday",
+    "day": "Thursday",
     "focus": "Core",
     "name": "Dumbbell Dead Bug",
     "sets": "2",
@@ -351,7 +351,7 @@
   },
   {
     "id": 36,
-    "day": "Wednesday",
+    "day": "Thursday",
     "focus": "Glutes",
     "name": "Single-Leg Glute Bridge",
     "sets": "2",
@@ -361,7 +361,7 @@
   },
   {
     "id": 37,
-    "day": "Thursday",
+    "day": "Wednesday",
     "focus": "Cardio",
     "name": "Cardio / Conditioning",
     "sets": "",
