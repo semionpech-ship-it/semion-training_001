@@ -37,7 +37,8 @@
     "sets": "",
     "reps": "15 total",
     "load": "+15",
-    "notes": "Rest-pause as needed; palms facing"
+    "notes": "Rest-pause as needed; palms facing",
+    "group": "Triset A"
   },
   {
     "id": 5,
@@ -47,7 +48,8 @@
     "sets": "",
     "reps": "15",
     "load": "+15",
-    "notes": "Upright torso; elbows close"
+    "notes": "Upright torso; elbows close",
+    "group": "Triset A"
   },
   {
     "id": 6,
@@ -57,7 +59,8 @@
     "sets": "",
     "reps": "15",
     "load": "",
-    "notes": "Pass ball feet to hands and back"
+    "notes": "Pass ball feet to hands and back",
+    "group": "Triset A"
   },
   {
     "id": 7,
@@ -87,7 +90,8 @@
     "sets": "",
     "reps": "15",
     "load": "8 each",
-    "notes": "Followed by reverse flyes"
+    "notes": "Followed by reverse flyes",
+    "group": "Shoulder superset"
   },
   {
     "id": 10,
@@ -97,7 +101,8 @@
     "sets": "",
     "reps": "15",
     "load": "8 each",
-    "notes": "Immediately after lateral raises"
+    "notes": "Immediately after lateral raises",
+    "group": "Shoulder superset"
   },
   {
     "id": 11,

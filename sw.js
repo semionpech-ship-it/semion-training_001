@@ -1,53 +1,47 @@
+const CACHE = 'semion-training-v3.0.1';
+const scope = new URL(self.registration.scope);
+const home = new URL('./', scope).href;
+const index = new URL('./index.html', scope).href;
 
-const CACHE = 'semion-training-v2';
-
-const ASSETS = [
-  './',
-  './index.html',
-  './styles.css',
-  './app.js',
-  './exercises.json',
-  './manifest.webmanifest',
-  './icon-192.png',
-  './icon-512.png'
-];
+const assets = ['./styles.css', './app.js', './updates.js', './exercises.json',
+  './manifest.webmanifest', './icon-192.png', './icon-512.png']
+  .map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE)
-      .then(cache => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // Cache the canonical page explicitly so a sign-in redirect never becomes the offline shell.
+    await cache.addAll([home, ...assets].map(url =>
+      new Request(url, { cache: 'reload', redirect: 'error' })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(
-        keys
-          .filter(key => key.startsWith('semion-training-') && key !== CACHE)
-          .map(key => caches.delete(key))
-      ))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith('semion-training-') && key !== CACHE)
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const canonical = new URL(url.pathname, url.origin).href;
 
-  if (new URL(event.request.url).origin !== self.location.origin) return;
-
-  event.respondWith(
-    fetch(event.request)
-      .then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          event.waitUntil(
-            caches.open(CACHE).then(cache => cache.put(event.request, copy))
-          );
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  // Installed shortcuts can launch either entry point, sometimes with query parameters.
+  if (request.mode === 'navigate' && (canonical === home || canonical === index)) {
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(CACHE);
+      return await cache.match(home) ?? Response.error();
+    }));
+  } else if (assets.includes(canonical)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      return await cache.match(canonical) ?? await fetch(request);
+    })());
+  }
 });
