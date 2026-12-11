@@ -28,6 +28,27 @@ const validSets = rows => Array.isArray(rows) && rows.every(row =>
 const validEntry = entry => isRecord(entry) && (
   entry.workingSets === undefined || validSets(entry.workingSets)
 );
+const exerciseKey = entry => entry.exerciseKey ?? entry.name;
+
+function buildLibrary(...sources) {
+  const entries = new Map();
+  for (const source of sources) {
+    for (const item of source) {
+      const name = item.name.trim();
+      if (!name || entries.has(exerciseKey(item))) continue;
+      entries.set(exerciseKey(item), {
+        exerciseKey: exerciseKey(item), name, focus: item.focus ?? ''
+      });
+    }
+  }
+  return [...entries.values()].sort((first, second) => first.name.localeCompare(second.name));
+}
+
+function validLibraryItem(item) {
+  return isRecord(item) && typeof item.name === 'string' && item.name.trim() &&
+    typeof item.exerciseKey === 'string' && item.exerciseKey.trim() && typeof item.focus === 'string';
+}
+
 
 function readBackup(data) {
   if (!isRecord(data) || ![undefined, 1, 3].includes(data.version) ||
@@ -43,7 +64,14 @@ function readBackup(data) {
     new Set(templates.map(item => String(item.id))).size !== templates.length) {
     throw new Error('Invalid templates');
   }
-  return { version: 3, templates, draft: data.draft, history: data.history };
+  const savedLibrary = data.library ?? [];
+  if (!Array.isArray(savedLibrary) || !savedLibrary.every(validLibraryItem)) {
+    throw new Error('Invalid exercise library');
+  }
+  return {
+    version: 3, templates, library: buildLibrary(savedLibrary, templates, defaults),
+    draft: data.draft, history: data.history
+  };
 }
 
 function commit(nextState) {
@@ -58,7 +86,6 @@ function commit(nextState) {
 }
 
 const exercisesFor = selectedDay => state.templates.filter(item => item.day === selectedDay);
-const exerciseKey = entry => entry.exerciseKey ?? entry.name;
 const hasResult = row => Boolean(row.reps?.trim() || row.load?.trim() || row.note?.trim());
 const describe = entry => {
   const aggregate = [entry.sets && entry.sets + ' sets', entry.reps, entry.load && entry.load + ' kg']
@@ -181,11 +208,30 @@ function renderEditor() {
         <button type="button" class="ghost compact" data-edit="remove">Remove</button>
       </div></article>`).join('')}
     <div class="toolbar">
-      <button type="button" class="ghost" data-edit="add">Add exercise</button>
+      <button type="button" class="ghost" data-edit="library" aria-expanded="${Boolean(editing.libraryOpen)}">Exercise library</button>
+      <button type="button" class="ghost" data-edit="add">Add custom exercise</button>
       <button type="button" class="ghost" data-edit="cancel">Cancel</button>
       <button class="primary" name="operation" value="save">${editing.target === day ? 'Save template' : 'Copy template'}</button>
       ${editing.target === day ? '' : '<button class="ghost" name="operation" value="move">Move template</button>'}
-    </div>`;
+    </div>
+    ${editing.libraryOpen ? `<div class="panel">
+      <div class="fields library-search"><label>Search exercises
+        <input type="search" name="exerciseSearch" value="${escape(editing.query)}">
+      </label></div>
+      <div id="libraryResults" class="library-results"></div>
+    </div>` : ''}`;
+  if (editing.libraryOpen) renderLibraryResults();
+}
+
+function renderLibraryResults() {
+  const terms = (editing.query ?? '').trim().toLowerCase().split(/\s+/);
+  $('#libraryResults').innerHTML = state.library.map((item, index) => {
+    const text = (item.name + ' ' + item.focus).toLowerCase();
+    if (!terms.every(term => text.includes(term))) return '';
+    return `<button type="button" class="ghost library-option" data-edit="select-library" data-library-index="${index}">
+      <span>${escape(item.name)}</span><small>${escape(item.focus)}</small>
+    </button>`;
+  }).join('') || '<p>No matching exercises.</p>';
 }
 
 function leaveEditor() {
@@ -201,6 +247,11 @@ $('#editTemplate').onclick = () => {
 
 $('#templateEditor').oninput = event => {
   const { name, value } = event.target;
+  if (name === 'exerciseSearch') {
+    editing.query = value;
+    renderLibraryResults();
+    return;
+  }
   if (name === 'targetDay') {
     editing.target = value;
     renderEditor();
@@ -219,16 +270,29 @@ $('#templateEditor').onclick = event => {
     if (leaveEditor()) render();
     return;
   }
+  if (action === 'library') {
+    editing.libraryOpen = !editing.libraryOpen;
+    renderEditor();
+    if (editing.libraryOpen) $('#templateEditor input[name="exerciseSearch"]').focus();
+    else $('#templateEditor [data-edit="library"]').focus();
+    return;
+  }
   const index = Number(button.closest('[data-index]')?.dataset.index);
   if (action === 'add') editing.items.push({ id: crypto.randomUUID(), name: '' });
-  else if (action === 'remove') editing.items.splice(index, 1);
+  else if (action === 'select-library') {
+    const exercise = state.library[Number(button.dataset.libraryIndex)];
+    editing.items.push({ ...exercise, id: crypto.randomUUID() });
+    editing.libraryOpen = false;
+  } else if (action === 'remove') editing.items.splice(index, 1);
   else {
     const next = index + (action === 'up' ? -1 : 1);
     [editing.items[index], editing.items[next]] = [editing.items[next], editing.items[index]];
   }
   editing.dirty = true;
   renderEditor();
-  if (action === 'add') $('#templateEditor').querySelector('article:last-of-type input').focus();
+  if (action === 'add' || action === 'select-library') {
+    $('#templateEditor article:last-of-type input[name="name"]').focus();
+  }
 };
 
 $('#templateEditor').onsubmit = event => {
@@ -238,7 +302,8 @@ $('#templateEditor').onsubmit = event => {
   const copy = target !== day && !move;
   const items = editing.items.map(item => ({
     ...item, day: target === day ? (item.day ?? day) : target, name: item.name.trim(), group: item.group?.trim(),
-    exerciseKey: exerciseKey(state.templates.find(source => source.id === item.id) ?? item),
+    exerciseKey: exerciseKey(state.templates.find(source => source.id === item.id) ??
+      { ...item, name: item.name.trim() }),
     id: copy ? crypto.randomUUID() : item.id
   }));
   if (items.some(item => !item.name)) return toast('Enter an exercise name.');
@@ -249,7 +314,8 @@ $('#templateEditor').onsubmit = event => {
   if (removed.some(item => state.draft[item.id]) && !confirm('Discard drafts for removed exercises?')) return;
   const draft = { ...state.draft };
   removed.forEach(item => delete draft[item.id]);
-  if (!commit({ ...state, draft, templates: [...retained, ...items] })) return;
+  const library = buildLibrary(state.library, items);
+  if (!commit({ ...state, draft, library, templates: [...retained, ...items] })) return;
   editing = null;
   day = target;
   render();
