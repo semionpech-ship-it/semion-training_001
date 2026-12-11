@@ -2,7 +2,7 @@ const appVersion = document.getElementById('appVersion');
 const swStatus = document.getElementById('swStatus');
 const updateStatus = document.getElementById('updateStatus');
 
-if (appVersion) appVersion.textContent = '3.0.1';
+if (appVersion) appVersion.textContent = '3.0.2';
 
 const setUpdateStatus = message => {
   if (updateStatus) updateStatus.textContent = message;
@@ -20,7 +20,7 @@ if ('serviceWorker' in navigator) {
         if (registration.installing || registration.waiting) {
           swStatus.textContent = 'Preparing offline access…';
         } else if (navigator.serviceWorker.controller &&
-          await caches.match(new URL('./', location.href).href, { cacheName: 'semion-training-v3.0.1' }).catch(() => null)) {
+          await caches.match(new URL('./', location.href).href, { cacheName: 'semion-training-v3.0.2' }).catch(() => null)) {
           swStatus.textContent = 'Ready for offline use';
         } else {
           swStatus.textContent = 'Offline access not ready. Reload while online.';

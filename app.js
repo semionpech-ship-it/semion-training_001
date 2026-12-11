@@ -95,7 +95,7 @@ function workoutCard(exercise, previous) {
       <h3>${escape(exercise.name)}</h3></div>
       <label class="check"><input type="checkbox" data-field="done" ${draft.done ? 'checked' : ''}>Done</label></div>
     <p class="notes">Target · ${escape(target)}</p>
-    ${exercise.notes ? `<p class="notes">${escape(exercise.notes)}</p>` : ''}
+    ${exercise.notes ? `<p class="notes">Template note · ${escape(exercise.notes)}</p>` : ''}
     ${previous ? `<p class="previous">Last time · ${escape(describe(previous))}</p>` : ''}
     ${legacy ? `<p class="notes">Previous draft · ${escape(describe(draft))}</p>` : ''}
     ${rows.map((row, index) => `<div class="set-row" data-row="${index}">
@@ -103,7 +103,7 @@ function workoutCard(exercise, previous) {
       <div class="fields">
         <label>Load (kg)<input data-field="load" value="${escape(row.load)}"></label>
         <label>Reps / time<input data-field="reps" value="${escape(row.reps)}"></label>
-        <label>Note<input data-field="note" value="${escape(row.note)}" placeholder="Warm-up, RIR…"></label>
+        <label>Set note<input data-field="note" value="${escape(row.note)}"></label>
       </div>
       <button class="ghost compact" data-action="remove-set" aria-label="Remove set ${index + 1}">−</button>
     </div>`).join('')}
@@ -172,7 +172,7 @@ function renderEditor() {
         ${editing.target === day ? `<label>Day<select name="day">${DAYS.map(name =>
           `<option ${name === (item.day ?? day) ? 'selected' : ''}>${name}</option>`).join('')}</select></label>` : ''}
         ${Object.entries({ name: 'Exercise', focus: 'Focus', group: 'Superset / triset name',
-          sets: 'Target sets', reps: 'Target reps / time', load: 'Target load (kg)', notes: 'Notes' })
+          sets: 'Target sets', reps: 'Target reps / time', load: 'Target load (kg)', notes: 'Template note' })
           .map(([field, label]) => `<label>${label}<input name="${field}" value="${escape(item[field])}" ${field === 'name' ? 'required' : ''}></label>`).join('')}
       </div>
       <div class="toolbar">
