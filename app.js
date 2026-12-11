@@ -1,6 +1,10 @@
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const STORE = 'semion-training-v3';
 const LEGACY_STORE = 'semion-training-v1';
+const EXTRA_EXERCISES = [
+  { name: 'Low Cable Rope Biceps Curl (Palms Up)', focus: 'Biceps' },
+  { name: 'High Cable Rope Triceps Pushdown', focus: 'Triceps' }
+];
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -69,7 +73,7 @@ function readBackup(data) {
     throw new Error('Invalid exercise library');
   }
   return {
-    version: 3, templates, library: buildLibrary(savedLibrary, templates, defaults),
+    version: 3, templates, library: buildLibrary(savedLibrary, templates, defaults, EXTRA_EXERCISES),
     draft: data.draft, history: data.history
   };
 }
