@@ -28,3 +28,6 @@ button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid #65347b; outline-offset: 2px; }
 
 .library-filters { margin-top: 10px; }
+
+.program-editor-link { display: inline-block; margin-bottom: 12px; }
+#programLink { display: block; width: 100%; margin-top: 10px; font: inherit; }

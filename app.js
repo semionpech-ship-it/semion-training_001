@@ -1,5 +1,12 @@
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const STORE = 'semion-training-v3';
+const pageUrl = new URL(location.href);
+const programId = pageUrl.searchParams.get('program');
+const validProgramId = value => /^[a-f0-9-]{36}$/.test(value ?? '');
+const authorMode = pageUrl.searchParams.get('mode') === 'program-editor';
+const recipientMode = !authorMode && validProgramId(programId);
+const programMode = authorMode || recipientMode;
+const STORE = authorMode ? 'semion-training-program-editor' :
+  recipientMode ? 'semion-training-program-' + programId : 'semion-training-v3';
 const LEGACY_STORE = 'semion-training-v1';
 const EXTRA_EXERCISES = [
   { name: 'Low Cable Rope Biceps Curl (Palms Up)', focus: 'Biceps' },
@@ -606,17 +613,97 @@ for (const event of ['pageshow', 'focus', 'online']) {
   window.addEventListener(event, () => syncTemplates());
 }
 
+function decodeProgram() {
+  const fragment = pageUrl.hash.slice(1);
+  if (!fragment || fragment.length > 48000) throw new Error('Invalid program link.');
+  const bytes = Uint8Array.from(atob(fragment), character => character.charCodeAt(0));
+  const program = JSON.parse(new TextDecoder().decode(bytes));
+  if (program.version !== 1 || program.id !== programId || !Array.isArray(program.templates) ||
+      !program.templates.length) throw new Error('Invalid program link.');
+  return readBackup({ ...state, templates: program.templates }).templates;
+}
+
+function showProgram() {
+  if (!$('#programPanel')) return;
+  $('#programPanel').hidden = !programMode;
+  $('#programEditorLink').hidden = programMode;
+  if (!programMode) return;
+  $('#syncPanel').hidden = true;
+  $('#programTitle').textContent = authorMode ? 'Program editor' : 'Shared training program';
+  $('#programShare').hidden = !authorMode;
+  if (!recipientMode || !pageUrl.hash) return;
+  try {
+    const templates = decodeProgram();
+    const counts = DAYS.flatMap(name => {
+      const count = templates.filter(item => item.day === name).length;
+      return count ? [name + ' (' + count + ')'] : [];
+    });
+    $('#programStatus').textContent = 'Ready to add: ' + counts.join(', ');
+    $('#programAccept').hidden = false;
+    $('#programAccept').onclick = () => {
+      if (state.templates.length && !confirm('Replace the templates in this shared program?')) return;
+      if (!commit({ ...state, templates, library: buildLibrary(state.library, templates) })) return;
+      const clean = new URL(location.href);
+      clean.hash = '';
+      history.replaceState(null, '', clean);
+      $('#programAccept').hidden = true;
+      $('#programStatus').textContent = 'Program added. Bookmark this page to reopen your tracker.';
+      day = templates[0].day;
+      render();
+    };
+  } catch {
+    $('#programStatus').textContent = 'This program link could not be read.';
+  }
+}
+
+$('#programShare')?.addEventListener('click', async () => {
+  const status = $('#programStatus');
+  if (!state.templates.length) {
+    status.textContent = 'Save at least one workout template first.';
+    return;
+  }
+  try {
+    const idKey = 'semion-training-shared-program-id';
+    const id = localStorage.getItem(idKey) || crypto.randomUUID();
+    localStorage.setItem(idKey, id);
+    const program = { version: 1, id, templates: templateSnapshot().templates };
+    const json = new TextEncoder().encode(JSON.stringify(program));
+    const fragment = btoa(Array.from(json, byte => String.fromCharCode(byte)).join(''));
+    if (fragment.length > 48000) {
+      status.textContent = 'This program is too large to share as a link.';
+      return;
+    }
+    const link = new URL(location.pathname, location.origin);
+    link.searchParams.set('program', id);
+    link.hash = fragment;
+    const field = $('#programLink');
+    field.value = link.href;
+    field.hidden = false;
+    status.textContent = 'Copy this link and send it to the person receiving the program.';
+    try {
+      await navigator.clipboard.writeText(link.href);
+      status.textContent = 'Program link copied.';
+    } catch {
+      field.select();
+    }
+  } catch {
+    status.textContent = 'Could not create a program link.';
+  }
+});
+
 async function start() {
   try {
     const response = await fetch('./exercises.json');
     if (!response.ok) throw new Error('Missing default template');
     defaults = await response.json();
     const current = localStorage.getItem(STORE);
-    const saved = current ?? localStorage.getItem(LEGACY_STORE);
-    state = readBackup(saved ? JSON.parse(saved) : { draft: {}, history: [] });
+    const saved = current ?? (programMode ? null : localStorage.getItem(LEGACY_STORE));
+    state = readBackup(saved ? JSON.parse(saved) : { draft: {}, history: [], templates: programMode ? [] : defaults });
+    showProgram();
     $('#week').inert = false;
     $('.tabs').inert = false;
     render();
+    if (programMode) return;
     try { sync = JSON.parse(localStorage.getItem(SYNC_STORE)); } catch { sync = null; }
     syncStatus(sync ? 'Ready to sync templates.' : 'Connect both devices with the same code.');
     syncTemplates();
