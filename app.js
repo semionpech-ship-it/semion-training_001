@@ -324,6 +324,7 @@ $('#templateEditor').onsubmit = event => {
   day = target;
   render();
   toast('Template saved');
+  syncTemplates();
 };
 
 function updateDraft(exercise, update) {
@@ -433,6 +434,140 @@ $('#import').onchange = async event => {
   }
 };
 
+const SYNC_STORE = 'semion-training-template-sync';
+const SYNC_URL = 'https://semion-training-template-sync.burblingblimp66.chatgpt.site/templates';
+let sync = null;
+let syncBusy = false;
+let syncAgain = false;
+let syncConflictRevision;
+
+function syncStatus(message, conflict = false) {
+  $('#syncConnect').hidden = Boolean(sync);
+  $('#syncActions').hidden = !sync;
+  $('#syncConflict').hidden = !conflict;
+  $('#syncStatus').textContent = message;
+}
+
+function saveSync(value) {
+  if (value) localStorage.setItem(SYNC_STORE, JSON.stringify(value));
+  else localStorage.removeItem(SYNC_STORE);
+  sync = value;
+}
+
+function templateSnapshot() {
+  const fields = ['id', 'day', 'name', 'focus', 'group', 'sets', 'reps', 'load', 'notes', 'exerciseKey'];
+  return {
+    templates: state.templates.map(item => Object.fromEntries(fields
+      .filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]]))),
+    library: state.library
+  };
+}
+
+async function syncRequest(key, payload) {
+  const headers = { Authorization: 'Bearer ' + key };
+  if (payload) headers['Content-Type'] = 'application/json';
+  const response = await fetch(SYNC_URL, {
+    method: payload ? 'PUT' : 'GET',
+    headers,
+    body: payload ? JSON.stringify(payload) : undefined,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12000)
+  });
+  if (response.status === 409) return { conflict: true };
+  if (response.status === 401) throw new Error('Connection code was rejected.');
+  if (!response.ok) throw new Error('Sync service unavailable. Try again online.');
+  return response.json();
+}
+
+async function syncTemplates(choice) {
+  if (!state || !sync || editing) return;
+  if (syncBusy) {
+    if (!choice) syncAgain = true;
+    return;
+  }
+  if (!navigator.onLine) return syncStatus('Offline. Template changes are saved on this device.');
+  syncBusy = true;
+  const selectedRevision = syncConflictRevision;
+  const settings = sync;
+  syncStatus('Syncing templates…');
+  try {
+    const remote = await syncRequest(settings.key);
+    if (sync !== settings || editing) return;
+    const snapshot = templateSnapshot();
+    const local = JSON.stringify(snapshot);
+    const changedHere = local !== settings.baseline;
+    const changedCloud = remote.revision !== settings.revision;
+    const matches = remote.snapshot && local === JSON.stringify(remote.snapshot);
+
+    if ((choice && remote.revision !== selectedRevision) ||
+        (!choice && remote.snapshot && !matches && changedCloud && changedHere)) {
+      syncConflictRevision = remote.revision;
+      return syncStatus(settings.baseline === null
+        ? 'Cloud templates found. Choose which templates to keep.'
+        : 'Templates changed on both devices. Choose which version to keep.', true);
+    }
+
+    if (!matches && (!remote.snapshot || choice === 'local' || (changedHere && !changedCloud && !choice))) {
+      const result = await syncRequest(settings.key, { ...snapshot, revision: remote.revision });
+      if (sync !== settings) return;
+      if (result.conflict) return syncStatus('Cloud templates changed during sync. Choose Sync now to review both versions.');
+      saveSync({ ...settings, baseline: local, revision: result.revision });
+    } else if (!matches && (changedCloud || choice === 'cloud')) {
+      if ($('#exerciseList').contains(document.activeElement)) {
+        return syncStatus('Cloud templates are ready. Finish editing the set, then sync again.');
+      }
+      const incoming = readBackup({
+        ...state, templates: remote.snapshot.templates, library: remote.snapshot.library
+      });
+      if (!commit(incoming)) return syncStatus('Could not apply cloud templates on this device.');
+      saveSync({ ...settings, baseline: JSON.stringify(templateSnapshot()), revision: remote.revision });
+      render();
+    } else if (matches) {
+      saveSync({ ...settings, baseline: local, revision: remote.revision });
+    }
+    syncConflictRevision = undefined;
+    syncStatus('Templates synced.');
+  } catch (error) {
+    if (sync === settings) syncStatus(error instanceof TypeError ? 'Could not connect. Try again online.' : error.message);
+  } finally {
+    syncBusy = false;
+    if (syncAgain) {
+      syncAgain = false;
+      syncTemplates();
+    }
+  }
+}
+
+$('#syncConnect').onsubmit = event => {
+  event.preventDefault();
+  const input = event.target.elements.code;
+  const key = input.value.trim();
+  if (!/^[A-Za-z0-9_-]{32}$/.test(key)) return syncStatus('Enter the 32-character connection code.');
+  try {
+    saveSync({ key, baseline: null, revision: null });
+    input.value = '';
+    syncTemplates();
+  } catch {
+    syncStatus('Could not save the connection on this device.');
+  }
+};
+
+$('#syncDisconnect').onclick = () => {
+  saveSync(null);
+  syncStatus('Template sync is disconnected.');
+};
+$('#syncNow').onclick = () => syncTemplates();
+$('#syncUseCloud').onclick = () => {
+  if (confirm('Replace the templates on this device with the cloud version?')) syncTemplates('cloud');
+};
+$('#syncUseLocal').onclick = () => {
+  if (confirm('Replace the cloud templates with the version on this device?')) syncTemplates('local');
+};
+$('#checkUpdates').addEventListener('click', () => syncTemplates());
+for (const event of ['pageshow', 'focus', 'online']) {
+  window.addEventListener(event, () => syncTemplates());
+}
+
 async function start() {
   try {
     const response = await fetch('./exercises.json');
@@ -444,6 +579,9 @@ async function start() {
     $('#week').inert = false;
     $('.tabs').inert = false;
     render();
+    try { sync = JSON.parse(localStorage.getItem(SYNC_STORE)); } catch { sync = null; }
+    syncStatus(sync ? 'Ready to sync templates.' : 'Connect both devices with the same code.');
+    syncTemplates();
   } catch {
     $('main').innerHTML = '<p role="alert">Could not load workout data. Reload to try again.</p>';
   }

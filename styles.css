@@ -20,3 +20,6 @@ button:disabled { opacity: .45; cursor: default; }
 .library-results { display: grid; gap: 6px; margin-top: 10px; max-height: 22rem; overflow-y: auto; }
 .library-option { display: grid; gap: 4px; text-align: left; }
 .library-option small { letter-spacing: normal; }
+
+#syncConnect { display: grid; gap: 10px; justify-items: start; }
+#syncConnect input { max-width: 100%; padding: 10px; font-size: 16px; }
