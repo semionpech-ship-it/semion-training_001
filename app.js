@@ -21,7 +21,27 @@ const ARM_EXERCISES = [
   { name: 'Dumbbell Hammer Curl', focus: 'Biceps' },
   { name: 'EZ-Bar Preacher Curl', focus: 'Biceps' }
 ];
+const GENERAL_EXERCISES = [
+  { name: 'Australian Pull-Up (Inverted Row)', focus: 'Back' },
+  { name: 'Band-Assisted Pull-Up', focus: 'Back' },
+  { name: 'Negative Pull-Up', focus: 'Back' },
+  { name: 'Scapular Pull-Up', focus: 'Back' },
+  { name: 'Incline Push-Up', focus: 'Chest' },
+  { name: 'Bodyweight Squat', focus: 'Legs' },
+  { name: 'Bodyweight Reverse Lunge', focus: 'Legs' },
+  { name: 'Bodyweight Step-Up', focus: 'Legs' },
+  { name: 'Bodyweight Glute Bridge', focus: 'Glutes' },
+  { name: 'Side Plank', focus: 'Core' },
+  { name: 'Jump Rope Single-Under', focus: 'Cardio' },
+  { name: 'Jump Rope Double-Under', focus: 'Cardio' }
+];
+const EXERCISE_SEARCH_ALIASES = {
+  'Australian Pull-Up (Inverted Row)': 'австралийские подтягивания горизонтальная тяга',
+  'Jump Rope Double-Under': 'двойные прыжки со скакалкой double unders',
+  'Jump Rope Single-Under': 'одинарные прыжки со скакалкой single unders'
+};
 const EQUIPMENT = [
+  ['Jump rope', /jump rope|skipping rope/],
   ['Cable', /cable|pulley/],
   ['Dumbbell', /dumbbell/],
   ['Barbell / EZ-bar', /barbell|ez.bar|trap.bar/],
@@ -31,7 +51,7 @@ const EQUIPMENT = [
   ['Bodyweight', /bodyweight|pull.up|push.up|dip|plank|burpee/]
 ];
 const equipmentFor = item => EQUIPMENT.find(([, pattern]) => pattern.test(item.name.toLowerCase()))?.[0] ?? 'Other';
-const pickerExercises = () => buildLibrary(state.library, ARM_EXERCISES);
+const pickerExercises = () => buildLibrary(state.library, ARM_EXERCISES, GENERAL_EXERCISES);
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -270,7 +290,8 @@ function renderLibraryResults() {
     const equipment = equipmentFor(item);
     if (editing.libraryFocus && editing.libraryFocus !== item.focus) return '';
     if (editing.libraryEquipment && editing.libraryEquipment !== equipment) return '';
-    const text = (item.name + ' ' + item.focus + ' ' + equipment).toLowerCase();
+    const text = [item.name, item.focus, equipment, EXERCISE_SEARCH_ALIASES[item.exerciseKey]]
+      .join(' ').toLowerCase();
     if (!terms.every(term => text.includes(term))) return '';
     return `<button type="button" class="ghost library-option" data-edit="select-library" data-library-index="${index}">
       <span>${escape(item.name)}</span><small>${escape([item.focus, equipment].filter(Boolean).join(' · '))}</small>
