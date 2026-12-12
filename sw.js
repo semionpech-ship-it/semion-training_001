@@ -1,4 +1,4 @@
-const CACHE = 'semion-training-v3.2.0';
+const CACHE = 'semion-training-v3.2.1';
 const scope = new URL(self.registration.scope);
 const home = new URL('./', scope).href;
 const index = new URL('./index.html', scope).href;
