@@ -5,7 +5,8 @@ const validProgramId = value => /^[a-f0-9-]{36}$/.test(value ?? '');
 const authorMode = pageUrl.searchParams.get('mode') === 'program-editor';
 const recipientMode = !authorMode && validProgramId(programId);
 const programMode = authorMode || recipientMode;
-const STORE = authorMode ? 'semion-training-program-editor' :
+const PROGRAM_EDITOR_STORE = 'semion-training-program-editor';
+const STORE = authorMode ? PROGRAM_EDITOR_STORE :
   recipientMode ? 'semion-training-program-' + programId : 'semion-training-v3';
 const LEGACY_STORE = 'semion-training-v1';
 const EXTRA_EXERCISES = [
@@ -58,7 +59,8 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[character]);
 
-let day = DAYS[new Date().getDay()];
+const requestedDay = pageUrl.searchParams.get('day');
+let day = authorMode && DAYS.includes(requestedDay) ? requestedDay : DAYS[new Date().getDay()];
 let tab = 'week';
 let editing = null;
 let toastTimer;
@@ -233,6 +235,10 @@ function render() {
   $('#exerciseList').hidden = Boolean(editing);
   $('#workoutActions').hidden = Boolean(editing);
   $('#editTemplate').hidden = Boolean(editing);
+  const copyTemplate = $('#copyToProgram');
+  if ($('#programShareDay')) $('#programShareDay').disabled = Boolean(editing) || !exercisesFor(day).length;
+  if ($('#programShare')) $('#programShare').disabled = Boolean(editing);
+  if (copyTemplate) copyTemplate.hidden = programMode || Boolean(editing) || !exercisesFor(day).length;
   if (editing) renderEditor();
   else if (tab === 'week') renderWorkout();
   if (tab === 'history') renderHistory();
@@ -653,6 +659,7 @@ function showProgram() {
   $('#syncPanel').hidden = true;
   $('#programTitle').textContent = authorMode ? 'Program editor' : 'Shared training program';
   $('#programShare').hidden = !authorMode;
+  $('#programShareDay').hidden = !authorMode;
   if (!recipientMode || !pageUrl.hash) return;
   try {
     const templates = decodeProgram();
@@ -682,17 +689,44 @@ $('#backToWorkouts')?.addEventListener('click', event => {
   if (!leaveEditor()) event.preventDefault();
 });
 
-$('#programShare')?.addEventListener('click', async () => {
+$('#copyToProgram')?.addEventListener('click', () => {
+  if (programMode || editing) return;
+  const templates = templateSnapshot().templates.filter(item => item.day === day);
+  if (!templates.length) return;
+  try {
+    const saved = localStorage.getItem(PROGRAM_EDITOR_STORE);
+    const program = readBackup(saved ? JSON.parse(saved) : { templates: [], draft: {}, history: [] });
+    const previous = program.templates.filter(item => item.day === day);
+    if (previous.length && !confirm('Replace ' + day + ' in the program editor?')) return;
+    const retained = program.templates.filter(item => item.day !== day);
+    const copies = templates.map(item => ({
+      ...item, id: crypto.randomUUID(), exerciseKey: exerciseKey(item)
+    }));
+    localStorage.setItem(PROGRAM_EDITOR_STORE, JSON.stringify({
+      ...program, templates: [...retained, ...copies], library: buildLibrary(program.library, copies)
+    }));
+    const link = new URL('./', location.href);
+    link.searchParams.set('mode', 'program-editor');
+    link.searchParams.set('day', day);
+    location.assign(link.href);
+  } catch {
+    toast('Could not copy the template.');
+  }
+});
+
+async function shareProgram(onlySelectedDay) {
+  if (!authorMode || editing) return;
+  const templates = templateSnapshot().templates.filter(item => !onlySelectedDay || item.day === day);
   const status = $('#programStatus');
-  if (!state.templates.length) {
-    status.textContent = 'Save at least one workout template first.';
+  if (!templates.length) {
+    status.textContent = onlySelectedDay ? 'Save a template for this day first.' : 'Save at least one workout template first.';
     return;
   }
   try {
-    const idKey = 'semion-training-shared-program-id';
+    const idKey = 'semion-training-shared-program-id' + (onlySelectedDay ? '-' + day : '');
     const id = localStorage.getItem(idKey) || crypto.randomUUID();
     localStorage.setItem(idKey, id);
-    const program = { version: 1, id, templates: templateSnapshot().templates };
+    const program = { version: 1, id, templates };
     const json = new TextEncoder().encode(JSON.stringify(program));
     const fragment = btoa(Array.from(json, byte => String.fromCharCode(byte)).join(''));
     if (fragment.length > 48000) {
@@ -715,7 +749,10 @@ $('#programShare')?.addEventListener('click', async () => {
   } catch {
     status.textContent = 'Could not create a program link.';
   }
-});
+}
+
+$('#programShare')?.addEventListener('click', () => shareProgram(false));
+$('#programShareDay')?.addEventListener('click', () => shareProgram(true));
 
 async function start() {
   try {
