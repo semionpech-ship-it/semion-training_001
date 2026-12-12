@@ -647,6 +647,7 @@ function decodeProgram() {
 function showProgram() {
   if (!$('#programPanel')) return;
   $('#programPanel').hidden = !programMode;
+  $('#programNavigation').hidden = !authorMode;
   $('#programEditorLink').hidden = programMode;
   if (!programMode) return;
   $('#syncPanel').hidden = true;
@@ -676,6 +677,10 @@ function showProgram() {
     $('#programStatus').textContent = 'This program link could not be read.';
   }
 }
+
+$('#backToWorkouts')?.addEventListener('click', event => {
+  if (!leaveEditor()) event.preventDefault();
+});
 
 $('#programShare')?.addEventListener('click', async () => {
   const status = $('#programStatus');
