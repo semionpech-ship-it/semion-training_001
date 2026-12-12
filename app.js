@@ -5,6 +5,27 @@ const EXTRA_EXERCISES = [
   { name: 'Low Cable Rope Biceps Curl (Palms Up)', focus: 'Biceps' },
   { name: 'High Cable Rope Triceps Pushdown', focus: 'Triceps' }
 ];
+// Picker suggestions become saved library entries only after use in a template.
+const ARM_EXERCISES = [
+  { name: 'Overhead Cable Rope Triceps Extension', focus: 'Triceps' },
+  { name: 'Single-Arm High Cable Triceps Pushdown (Handle)', focus: 'Triceps' },
+  { name: 'Seated Overhead Dumbbell Triceps Extension', focus: 'Triceps' },
+  { name: 'Bayesian Single-Arm Cable Biceps Curl', focus: 'Biceps' },
+  { name: 'Dumbbell Hammer Curl', focus: 'Biceps' },
+  { name: 'EZ-Bar Preacher Curl', focus: 'Biceps' }
+];
+const EQUIPMENT = [
+  ['Cable', /cable|pulley/],
+  ['Dumbbell', /dumbbell/],
+  ['Barbell / EZ-bar', /barbell|ez.bar|trap.bar/],
+  ['Kettlebell', /kettlebell/],
+  ['Machine', /machine|pec.deck/],
+  ['Band', /band/],
+  ['Bodyweight', /bodyweight|pull.up|push.up|dip|plank|burpee/]
+];
+const equipmentFor = item => EQUIPMENT.find(([, pattern]) => pattern.test(item.name.toLowerCase()))?.[0] ?? 'Other';
+const pickerExercises = () => buildLibrary(state.library, ARM_EXERCISES);
+
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -191,6 +212,11 @@ function render() {
 }
 
 function renderEditor() {
+  const exercises = editing.libraryOpen ? pickerExercises() : [];
+  const filter = (name, label, options) => `<label>${label}
+    <select name="${name}"><option value="">All</option>${options.map(value =>
+      `<option value="${escape(value)}" ${value === editing[name] ? 'selected' : ''}>${escape(value)}</option>`
+    ).join('')}</select></label>`;
   $('#templateEditor').innerHTML = `
     <div class="panel">
       <label class="select-label">Apply template to
@@ -222,6 +248,10 @@ function renderEditor() {
       <div class="fields library-search"><label>Search exercises
         <input type="search" name="exerciseSearch" value="${escape(editing.query)}">
       </label></div>
+      <div class="fields template-fields library-filters">
+        ${filter('libraryFocus', 'Muscle / focus', [...new Set(exercises.map(item => item.focus).filter(Boolean))].sort())}
+        ${filter('libraryEquipment', 'Equipment', [...new Set(exercises.map(equipmentFor))].sort())}
+      </div>
       <div id="libraryResults" class="library-results"></div>
     </div>` : ''}`;
   if (editing.libraryOpen) renderLibraryResults();
@@ -229,11 +259,14 @@ function renderEditor() {
 
 function renderLibraryResults() {
   const terms = (editing.query ?? '').trim().toLowerCase().split(/\s+/);
-  $('#libraryResults').innerHTML = state.library.map((item, index) => {
-    const text = (item.name + ' ' + item.focus).toLowerCase();
+  $('#libraryResults').innerHTML = pickerExercises().map((item, index) => {
+    const equipment = equipmentFor(item);
+    if (editing.libraryFocus && editing.libraryFocus !== item.focus) return '';
+    if (editing.libraryEquipment && editing.libraryEquipment !== equipment) return '';
+    const text = (item.name + ' ' + item.focus + ' ' + equipment).toLowerCase();
     if (!terms.every(term => text.includes(term))) return '';
     return `<button type="button" class="ghost library-option" data-edit="select-library" data-library-index="${index}">
-      <span>${escape(item.name)}</span><small>${escape(item.focus)}</small>
+      <span>${escape(item.name)}</span><small>${escape([item.focus, equipment].filter(Boolean).join(' · '))}</small>
     </button>`;
   }).join('') || '<p>No matching exercises.</p>';
 }
@@ -253,6 +286,11 @@ $('#templateEditor').oninput = event => {
   const { name, value } = event.target;
   if (name === 'exerciseSearch') {
     editing.query = value;
+    renderLibraryResults();
+    return;
+  }
+  if (name === 'libraryFocus' || name === 'libraryEquipment') {
+    editing[name] = value;
     renderLibraryResults();
     return;
   }
@@ -284,7 +322,7 @@ $('#templateEditor').onclick = event => {
   const index = Number(button.closest('[data-index]')?.dataset.index);
   if (action === 'add') editing.items.push({ id: crypto.randomUUID(), name: '' });
   else if (action === 'select-library') {
-    const exercise = state.library[Number(button.dataset.libraryIndex)];
+    const exercise = pickerExercises()[Number(button.dataset.libraryIndex)];
     editing.items.push({ ...exercise, id: crypto.randomUUID() });
     editing.libraryOpen = false;
   } else if (action === 'remove') editing.items.splice(index, 1);
